@@ -10,6 +10,7 @@ export type CardKind =
   | 'todo'
   | 'result'
   | 'event'
+  | 'image'
   | 'ask-answer'
   | 'unknown'
 
@@ -22,6 +23,7 @@ export interface ParsedMessage {
 export function parseMessage(m: Message): ParsedMessage {
   const c = m.content || {}
   if (m.role === 'user') {
+    if (typeof c.image_file === 'string' && c.image_file) return { kind: 'image', text: typeof c.text === 'string' ? c.text : undefined, data: c }
     if (typeof c.text === 'string') return { kind: 'text', text: c.text }
     if (c.call_id || c.ok !== undefined) return { kind: 'result', data: c }
     if (c.event_type) return { kind: 'event', data: c }

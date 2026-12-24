@@ -36,6 +36,14 @@
 <div class="row" class:user={isUser}>
   {#if parsed.kind === 'text'}
     <div class="bubble user-bubble">{parsed.text}</div>
+  {:else if parsed.kind === 'image'}
+    <div class="bubble assistant image-msg">
+      <div class="label">image</div>
+      <a href={`/files/${(parsed.data?.image_file as string) ?? ''}`} target="_blank" rel="noreferrer">
+        <img src={`/files/${(parsed.data?.image_file as string) ?? ''}`} alt={parsed.text ?? 'image'} />
+      </a>
+      <div class="muted mono">file:{(parsed.data?.image_file as string) ?? ''}{#if parsed.data?.media_type} · {String(parsed.data.media_type)}{/if}</div>
+    </div>
   {:else if parsed.kind === 'report'}
     <div class="bubble assistant report">
       <div class="label">report</div>
@@ -119,6 +127,9 @@
   .bubble.system.ok { border-left: 3px solid var(--ok); }
   .bubble.system.bad { border-left: 3px solid var(--danger); }
   .bubble.event { border-left: 3px solid #0ea5e9; }
+  .bubble.image-msg { max-width: min(520px, 92%); }
+  .bubble.image-msg img { max-width: 100%; max-height: 360px; display: block; border-radius: 8px; margin-bottom: 4px; background: repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0/16px 16px; }
+  .mono { font-family: var(--font-mono); font-size: 11px; }
   .label { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 3px; font-weight: 600; }
   .pre { white-space: pre-wrap; word-break: break-word; }
   .muted { color: var(--muted); }
