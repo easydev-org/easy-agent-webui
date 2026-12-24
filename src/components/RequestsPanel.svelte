@@ -1,6 +1,7 @@
 <script lang="ts">
   import { store } from '$lib/agents.svelte'
   import { fmtTime } from '$lib/format'
+  import { t } from '$lib/i18n'
 
   let open = $state(true)
 </script>
@@ -8,7 +9,7 @@
 {#if store.requests.length}
   <div class="panel">
     <button class="head" onclick={() => (open = !open)}>
-      <span>Resource requests</span>
+      <span>{t(store.lang, 'Resource requests')}</span>
       {#if store.pendingRequests.length}<span class="badge">{store.pendingRequests.length}</span>{/if}
       <span class="chev">{open ? '▾' : '▸'}</span>
     </button>
@@ -27,8 +28,8 @@
             {#if r.status === 'pending'}
               <div class="row">
                 <input class="rid" placeholder="resource_id (required if empty)" bind:value={rids[r.id]} />
-                <button class="btn primary" onclick={() => store.approve(r.id, rids[r.id] || r.resource_id || undefined)}>Approve</button>
-                <button class="btn" onclick={() => store.deny(r.id)}>Deny</button>
+                <button class="btn primary" onclick={() => store.approve(r.id, rids[r.id] || r.resource_id || undefined)}>{t(store.lang, 'Approve')}</button>
+                <button class="btn" onclick={() => store.deny(r.id)}>{t(store.lang, 'Deny')}</button>
               </div>
             {/if}
           </div>

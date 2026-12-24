@@ -4,6 +4,7 @@
   import AgentList from './components/AgentList.svelte'
   import MessageItem from './components/MessageItem.svelte'
   import RequestsPanel from './components/RequestsPanel.svelte'
+  import { t } from '$lib/i18n'
 
   let scroller: HTMLDivElement | undefined = $state()
   let lastLen = 0
@@ -43,11 +44,20 @@
         </div>
         <div class="state">
           <span class="pill" class:online={store.current.Online} class:working={store.current.Activity === 'working'}>
-            {store.current.Online ? (store.current.Activity === 'working' ? 'online · working' : 'online · idle') : 'offline'}
+            {t(store.lang, store.current.Online ? (store.current.Activity === 'working' ? 'online · working' : 'online · idle') : 'offline')}
           </span>
           <button class="btn" onclick={() => store.toggleOnline()} disabled={!store.current}>
-            {store.current.Online ? 'go offline' : 'go online'}
+            {store.current.Online ? t(store.lang, 'go offline') : t(store.lang, 'go online')}
           </button>
+          <select
+            class="btn"
+            aria-label={t(store.lang, 'language')}
+            value={store.lang}
+            onchange={(e) => store.setLanguage((e.currentTarget as HTMLSelectElement).value as 'zh' | 'en')}
+          >
+            <option value="en">EN</option>
+            <option value="zh">中文</option>
+          </select>
         </div>
       </header>
 
@@ -61,7 +71,7 @@
         {/each}
         {#if !store.items.length}
           <div class="empty">
-            {store.current.Online ? 'No messages yet — send one below.' : 'Offline: send messages to queue them in the inbox; they are drained when the agent goes online.'}
+            {t(store.lang, store.current.Online ? 'No messages yet — send one below.' : 'Offline: send messages to queue them in the inbox; they are drained when the agent goes online.')}
           </div>
         {/if}
       </div>
@@ -70,17 +80,17 @@
 
       <footer class="composer">
         <textarea
-          placeholder={store.current.Online ? 'Message the agent…' : 'Offline — message will wait in the inbox…'}
+          placeholder={t(store.lang, store.current.Online ? 'Message the agent…' : 'Offline — message will wait in the inbox…')}
           bind:value={store.draft}
           onkeydown={onKey}
           rows="1"
         ></textarea>
         <button class="btn primary" onclick={() => store.send()} disabled={store.sending || !store.draft.trim()}>
-          {store.sending ? 'sending…' : 'send'}
+          {store.sending ? t(store.lang, 'sending…') : t(store.lang, 'send')}
         </button>
       </footer>
     {:else}
-      <div class="empty pad">Select or create an agent on the left.</div>
+      <div class="empty pad">{t(store.lang, 'Select or create an agent on the left.')}</div>
     {/if}
   </main>
 </div>

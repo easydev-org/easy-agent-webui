@@ -1,5 +1,6 @@
 <script lang="ts">
   import { store } from '$lib/agents.svelte'
+  import { t } from '$lib/i18n'
 
   let newId = $state('')
   let newName = $state('')
@@ -18,7 +19,7 @@
 
 <aside class="side">
   <div class="brand">EasyAgent</div>
-  <div class="label">agents</div>
+  <div class="label">{t(store.lang, 'agents')}</div>
   <div class="agents">
     {#each store.agents as a}
       <button
@@ -29,18 +30,18 @@
         <span class="dot" class:online={a.Online} class:working={a.Activity === 'working'}></span>
         <span class="txt">
           <span class="name">{a.Name || a.ID}</span>
-          <span class="sub">{a.Online ? (a.Activity === 'working' ? 'online · working' : 'online · idle') : 'offline'}</span>
+          <span class="sub">{t(store.lang, a.Online ? (a.Activity === 'working' ? 'online · working' : 'online · idle') : 'offline')}</span>
         </span>
       </button>
     {/each}
     {#if !store.agents.length}
-      <div class="empty">no agents yet</div>
+      <div class="empty">{t(store.lang, 'no agents yet')}</div>
     {/if}
   </div>
   <div class="new">
-    <input placeholder="agent id" bind:value={newId} />
-    <input placeholder="name (optional)" bind:value={newName} />
-    <button onclick={create} disabled={creating || !newId.trim()}>create agent</button>
+    <input placeholder={t(store.lang, 'agent id')} bind:value={newId} />
+    <input placeholder={t(store.lang, 'name (optional)')} bind:value={newName} />
+    <button onclick={create} disabled={creating || !newId.trim()}>{t(store.lang, 'create agent')}</button>
   </div>
 </aside>
 

@@ -2,6 +2,7 @@
 // Polling is simple and robust for the prototype; SSE can replace it later.
 import { api, type Agent, type Message, type ResourceRequest } from './api'
 import { parseMessage } from './format'
+import type { Lang } from './i18n'
 
 export interface ChatItem {
   key: string
@@ -20,6 +21,7 @@ class AgentStore {
   draft = $state('')
 
   current = $derived(this.agents.find((a) => a.ID === this.currentId) ?? null)
+  lang = $derived<Lang>(((this.current?.Language || 'en').toLowerCase().startsWith('zh') ? 'zh' : 'en'))
   pendingRequests = $derived(this.requests.filter((r) => r.status === 'pending'))
   items = $derived<ChatItem[]>(
     this.messages.map((m) => ({ key: m.id, msg: m, parsed: parseMessage(m) })),
@@ -99,6 +101,17 @@ class AgentStore {
       this.error = e instanceof Error ? e.message : String(e)
     } finally {
       this.loading = false
+    }
+  }
+
+  async setLanguage(lang: Lang) {
+    const a = this.current
+    if (!a) return
+    try {
+      await api.setLanguage(a.ID, lang)
+      await this.refreshAgents()
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e)
     }
   }
 

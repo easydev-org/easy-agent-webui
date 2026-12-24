@@ -12,6 +12,8 @@ export type CardKind =
   | 'event'
   | 'image'
   | 'ask-answer'
+  | 'tool'
+  | 'system'
   | 'unknown'
 
 export interface ParsedMessage {
@@ -24,6 +26,7 @@ export function parseMessage(m: Message): ParsedMessage {
   const c = m.content || {}
   if (m.role === 'user') {
     if (typeof c.image_file === 'string' && c.image_file) return { kind: 'image', text: typeof c.text === 'string' ? c.text : undefined, data: c }
+    if (c.system === true) return { kind: 'system', text: typeof c.text === 'string' ? c.text : undefined, data: c }
     if (typeof c.text === 'string') return { kind: 'text', text: c.text }
     if (c.call_id || c.ok !== undefined) return { kind: 'result', data: c }
     if (c.event_type) return { kind: 'event', data: c }
@@ -33,12 +36,16 @@ export function parseMessage(m: Message): ParsedMessage {
   if (m.role === 'assistant') {
     if (typeof c.content === 'string') return { kind: 'report', text: c.content, data: c }
     if (c.kind === 'ask') return { kind: 'ask', data: c }
-    if (typeof c.text === 'string') {
-      if (c.text.trim() === '') return { kind: 'assistant-text', text: '' }
-      return { kind: 'assistant-text', text: c.text }
+    if (typeof c.text === 'string' || Array.isArray(c.tool_calls)) {
+      // Assistant text is shown as THINKING in the UI (both text-delta and
+      // thinking-delta); in the DB it stays a `text` block so the next request
+      // is unchanged (keeps the provider prompt cache hit).
+      return { kind: 'assistant-text', text: typeof c.text === 'string' ? c.text : '', data: c }
     }
+    if (typeof c.content === 'string') return { kind: 'report', text: c.content, data: c }
     return { kind: 'unknown', data: c }
   }
+  if (m.role === 'tool') return { kind: 'tool', text: typeof c.content === 'string' ? c.content : undefined, data: c }
   return { kind: 'unknown', data: c }
 }
 

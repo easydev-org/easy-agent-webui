@@ -7,6 +7,7 @@ export interface Agent {
   SystemPrompt: string
   Online: boolean
   Activity: string
+  Language?: string
 }
 
 export interface Message {
@@ -88,6 +89,8 @@ export const api = {
   }) => post<Agent>('/v1/agents', req),
   agent: (id: string) => json<Agent>(`/v1/agents/${encodeURIComponent(id)}`),
   online: (id: string) => post<Agent>(`/v1/agents/${encodeURIComponent(id)}/online`),
+  setLanguage: (id: string, language: 'zh' | 'en') =>
+    post<Agent>(`/v1/agents/${encodeURIComponent(id)}/language`, { language }),
   offline: (id: string) => post<Agent>(`/v1/agents/${encodeURIComponent(id)}/offline`),
   messages: (id: string) => json<Message[]>(`/v1/agents/${encodeURIComponent(id)}/messages`),
   send: (id: string, text: string) =>
