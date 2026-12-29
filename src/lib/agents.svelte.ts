@@ -48,6 +48,7 @@ const STREAM_EVENTS = [
   'retry',
   'compacted',
   'turn-complete',
+  'todo-updated',
 ]
 
 class AgentStore {
@@ -221,6 +222,14 @@ class AgentStore {
         break
       }
       case 'finish-step':
+        break
+      case 'compacted':
+        // Durable compaction checkpoint appended to the chain.
+        void this.loadMessages(true)
+        break
+      case 'todo-updated':
+        // Todo list changed (durable todo.set event).
+        void this.refreshAgents()
         break
       case 'message-added':
       case 'chain-changed':
