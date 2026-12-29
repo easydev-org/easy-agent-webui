@@ -1,6 +1,11 @@
-// Reactive store: agents, current agent, messages, open resource requests.
-// Polling is simple and robust for the prototype; SSE can replace it later.
-import { api, type Agent, type Message, type ResourceRequest } from './api'
+// Reactive store: agents, current agent, messages, live stream state, open resource requests.
+//
+// Messages and chain changes arrive as DURABLE frames projected from the core
+// event log (GET /v1/agents/{id}/events, SSE). Token deltas and tool progress
+// arrive as EPHEMERAL frames (no seq) and are shown only while the step is
+// streaming; the persisted step message replaces them. Reconnects resume from
+// the last durable `seq` (`?since=`), so nothing durable is missed.
+import { api, type Agent, type Message, type ResourceRequest, type StreamFrame } from './api'
 import { parseMessage } from './format'
 import type { Lang } from './i18n'
 
@@ -9,6 +14,41 @@ export interface ChatItem {
   msg: Message
   parsed: ReturnType<typeof parseMessage>
 }
+
+export interface LiveTool {
+  callId: string
+  name: string
+  input: string
+  output?: string
+}
+
+export interface LiveState {
+  stepId: string
+  text: string
+  reasoning: string
+  tools: LiveTool[]
+}
+
+const STREAM_EVENTS = [
+  'message-added',
+  'chain-changed',
+  'report-added',
+  'usage-updated',
+  'status',
+  'start-step',
+  'text-delta',
+  'reasoning-delta',
+  'tool-call',
+  'tool-input-start',
+  'tool-input-delta',
+  'tool-input-end',
+  'tool-result',
+  'finish-step',
+  'error',
+  'retry',
+  'compacted',
+  'turn-complete',
+]
 
 class AgentStore {
   agents = $state<Agent[]>([])
@@ -19,6 +59,8 @@ class AgentStore {
   loading = $state(false)
   sending = $state(false)
   draft = $state('')
+  live = $state<LiveState | null>(null)
+  streaming = $state(false)
 
   current = $derived(this.agents.find((a) => a.ID === this.currentId) ?? null)
   lang = $derived<Lang>(((this.current?.Language || 'en').toLowerCase().startsWith('zh') ? 'zh' : 'en'))
@@ -29,6 +71,10 @@ class AgentStore {
 
   private timer: ReturnType<typeof setInterval> | null = null
   private lastCount = -1
+  private es: EventSource | null = null
+  private esAgent = ''
+  private lastSeq = 0
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null
 
   async refreshAgents() {
     try {
@@ -44,6 +90,7 @@ class AgentStore {
 
   async selectAgent(id: string) {
     this.currentId = id
+    this.connectStream(id)
     await this.loadMessages(true)
   }
 
@@ -66,16 +113,134 @@ class AgentStore {
 
   start() {
     if (this.timer) return
-    this.refreshAgents().then(() => this.loadMessages(true))
+    this.refreshAgents().then(() => {
+      if (this.currentId) {
+        this.connectStream(this.currentId)
+        void this.loadMessages(true)
+      }
+    })
+    // Agents/requests list refresh (light); messages come from the SSE stream.
     this.timer = setInterval(() => {
       void this.refreshAgents()
-      void this.loadMessages()
-    }, 1500)
+      if (!this.es && this.currentId) this.connectStream(this.currentId)
+    }, 5000)
   }
 
   stop() {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
+    this.disconnectStream()
+  }
+
+  private disconnectStream() {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer)
+      this.reconnectTimer = null
+    }
+    if (this.es) {
+      this.es.close()
+      this.es = null
+    }
+  }
+
+  // connectStream opens (or re-opens) the SSE stream for one agent, resuming
+  // durable frames from lastSeq.
+  connectStream(id: string) {
+    if (!id) return
+    if (this.esAgent !== id) {
+      this.esAgent = id
+      this.lastSeq = 0
+      this.live = null
+      this.streaming = false
+    }
+    this.disconnectStream()
+    const url = api.eventsURL(id, this.lastSeq || undefined)
+    const es = new EventSource(url)
+    this.es = es
+    for (const name of STREAM_EVENTS) {
+      es.addEventListener(name, (e) => {
+        try {
+          const frame = JSON.parse((e as MessageEvent).data) as StreamFrame
+          this.onFrame(id, frame)
+        } catch {
+          /* ignore malformed frame */
+        }
+      })
+    }
+    es.onerror = () => {
+      // EventSource auto-reconnects with the SAME url (stale since); close and
+      // reconnect ourselves so the resume anchor advances.
+      if (this.es === es) {
+        es.close()
+        this.es = null
+        this.reconnectTimer = setTimeout(() => {
+          if (this.currentId === id) this.connectStream(id)
+        }, 1000)
+      }
+    }
+  }
+
+  private onFrame(id: string, f: StreamFrame) {
+    if (id !== this.currentId) return
+    const p = f.params || {}
+    if (f.seq && f.seq > this.lastSeq) this.lastSeq = f.seq
+
+    switch (f.event) {
+      case 'status': {
+        const typ = String(p.type || '')
+        this.streaming = typ === 'busy'
+        if (typ === 'idle') this.live = null
+        break
+      }
+      case 'start-step':
+        this.live = { stepId: String(p.message_id || ''), text: '', reasoning: '', tools: [] }
+        break
+      case 'text-delta':
+        if (!this.live) this.live = { stepId: String(p.message_id || ''), text: '', reasoning: '', tools: [] }
+        this.live.text += String(p.text || '')
+        break
+      case 'reasoning-delta':
+        if (!this.live) this.live = { stepId: String(p.message_id || ''), text: '', reasoning: '', tools: [] }
+        this.live.reasoning += String(p.text || '')
+        break
+      case 'tool-call': {
+        if (!this.live) this.live = { stepId: String(p.message_id || ''), text: '', reasoning: '', tools: [] }
+        const cid = String(p.toolCallId || p.id || '')
+        if (!this.live.tools.some((t) => t.callId === cid)) {
+          this.live.tools = [...this.live.tools, { callId: cid, name: String(p.toolName || 'tool'), input: String(p.input || '') }]
+        }
+        break
+      }
+      case 'tool-result': {
+        if (!this.live) break
+        const cid = String(p.toolCallId || '')
+        const out = (p.output as Record<string, unknown> | undefined)?.content
+        this.live.tools = this.live.tools.map((t) =>
+          t.callId === cid ? { ...t, output: typeof out === 'string' ? out : JSON.stringify(out ?? '') } : t,
+        )
+        break
+      }
+      case 'finish-step':
+        break
+      case 'message-added':
+      case 'chain-changed':
+        // Durable state change: reload the projected message chain and clear
+        // the live step bubble (the persisted message supersedes it).
+        if (f.event === 'message-added' && String(p.role || '') === 'assistant') this.live = null
+        if (f.event === 'chain-changed') this.live = null
+        void this.loadMessages(true)
+        break
+      case 'report-added':
+        void this.loadMessages(true)
+        break
+      case 'turn-complete':
+        this.live = null
+        void this.loadMessages(true)
+        break
+      case 'error':
+        this.error = String(p.message || p.error || 'stream error')
+        break
+    }
   }
 
   async toggleOnline() {
@@ -96,6 +261,7 @@ class AgentStore {
       const a = await api.createAgent({ id, name, online: false })
       this.agents = [...this.agents.filter((x) => x.ID !== a.ID), a]
       this.currentId = a.ID
+      this.connectStream(a.ID)
       await this.loadMessages(true)
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e)

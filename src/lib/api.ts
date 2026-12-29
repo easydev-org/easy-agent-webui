@@ -39,6 +39,16 @@ export interface Invocation {
   }
 }
 
+// One SSE frame from GET /v1/agents/{id}/events.
+// Durable frames carry seq > 0 (projections of the event log, replayable);
+// ephemeral frames have seq == 0 (live-only: deltas, tool progress, status).
+export interface StreamFrame {
+  event: string
+  seq?: number
+  at?: number
+  params: Record<string, unknown>
+}
+
 export interface ResourceRequest {
   id: string
   agent_id: string
@@ -93,6 +103,8 @@ export const api = {
     post<Agent>(`/v1/agents/${encodeURIComponent(id)}/language`, { language }),
   offline: (id: string) => post<Agent>(`/v1/agents/${encodeURIComponent(id)}/offline`),
   messages: (id: string) => json<Message[]>(`/v1/agents/${encodeURIComponent(id)}/messages`),
+  eventsURL: (id: string, since?: number) =>
+    `/v1/agents/${encodeURIComponent(id)}/events${since ? `?since=${since}` : ''}`,
   send: (id: string, text: string) =>
     post<{ ok: boolean }>(`/v1/agents/${encodeURIComponent(id)}/send`, { text }),
   reports: (id: string) =>

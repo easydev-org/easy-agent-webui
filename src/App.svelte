@@ -16,7 +16,8 @@
 
   $effect(() => {
     const n = store.items.length
-    if (n !== lastLen && scroller) {
+    const liveLen = (store.live?.text?.length ?? 0) + (store.live?.reasoning?.length ?? 0)
+    if ((n !== lastLen || liveLen > 0) && scroller) {
       lastLen = n
       queueMicrotask(() => scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' }))
     }
@@ -69,7 +70,27 @@
         {#each store.items as item (item.key)}
           <MessageItem {item} />
         {/each}
-        {#if !store.items.length}
+        {#if store.live}
+          <div class="bubble assistant live">
+            <div class="label">{store.streaming ? 'working…' : 'thinking'}</div>
+            {#if store.live.reasoning}
+              <details class="bubble assistant thinking" open={false}>
+                <summary class="label">{t(store.lang, 'thinking')}</summary>
+                <div class="pre">{store.live.reasoning}</div>
+              </details>
+            {/if}
+            {#if store.live.text}
+              <div class="pre">{store.live.text}</div>
+            {/if}
+            {#each store.live.tools as tool (tool.callId)}
+              <div class="muted mono">tool: {tool.name}</div>
+              {#if tool.output}
+                <div class="pre">{tool.output}</div>
+              {/if}
+            {/each}
+          </div>
+        {/if}
+        {#if !store.items.length && !store.live}
           <div class="empty">
             {t(store.lang, store.current.Online ? 'No messages yet — send one below.' : 'Offline: send messages to queue them in the inbox; they are drained when the agent goes online.')}
           </div>
@@ -110,6 +131,7 @@
   .btn:disabled { opacity: .5; cursor: default; }
   .errbar { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); padding: 6px 14px; font-size: 12px; }
   .chat { flex: 1; overflow-y: auto; padding: 8px 16px 16px; min-height: 0; }
+  .live { border-style: dashed; }
   .empty { color: var(--muted); font-size: 13px; text-align: center; padding: 28px 10px; }
   .empty.pad { padding-top: 60px; }
   .composer { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); align-items: flex-end; }
