@@ -36,6 +36,9 @@ const dict: Record<string, Record<Lang, string>> = {
   'hide raw': { zh: '收起原始数据', en: 'hide raw' },
   'raw': { zh: '原始数据', en: 'raw' },
   'language': { zh: '语言', en: 'language' },
+  'New frontend version available': { zh: '前端有新版本可用', en: 'New frontend version available' },
+  'finish the current response before reloading': { zh: '当前回复结束后再刷新', en: 'finish the current response before reloading' },
+  'reload': { zh: '刷新页面', en: 'reload' },
   // core system messages (mirrors coreMessages in easy-agent-core/internal/core/i18n.go)
   'stop.requires_report': {
     zh: '如果你想停止工作，必须调用 report 工具做最终汇报。',

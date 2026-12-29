@@ -62,6 +62,16 @@
         </div>
       </header>
 
+      {#if store.updateAvailable}
+        <div class="errbar updatebar">
+          <span>{t(store.lang, 'New frontend version available')}</span>
+          {#if store.streaming}
+            <span class="muted">{t(store.lang, 'finish the current response before reloading')}</span>
+          {:else}
+            <button class="btn primary" onclick={() => store.reloadForUpdate()}>{t(store.lang, 'reload')}</button>
+          {/if}
+        </div>
+      {/if}
       {#if store.error}
         <div class="errbar">{store.error}</div>
       {/if}
@@ -84,6 +94,9 @@
             {/if}
             {#each store.live.tools as tool (tool.callId)}
               <div class="muted mono">tool: {tool.name}</div>
+              {#if tool.progress && !tool.output}
+                <div class="muted mono">{tool.progress}</div>
+              {/if}
               {#if tool.output}
                 <div class="pre">{tool.output}</div>
               {/if}
@@ -130,6 +143,7 @@
   .btn.primary { background: var(--primary); color: #fff; border-color: transparent; }
   .btn:disabled { opacity: .5; cursor: default; }
   .errbar { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); padding: 6px 14px; font-size: 12px; }
+  .updatebar { background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--fg); display: flex; gap: 10px; align-items: center; }
   .chat { flex: 1; overflow-y: auto; padding: 8px 16px 16px; min-height: 0; }
   .live { border-style: dashed; }
   .empty { color: var(--muted); font-size: 13px; text-align: center; padding: 28px 10px; }

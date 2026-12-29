@@ -105,6 +105,7 @@ export const api = {
   messages: (id: string) => json<Message[]>(`/v1/agents/${encodeURIComponent(id)}/messages`),
   eventsURL: (id: string, since?: number) =>
     `/v1/agents/${encodeURIComponent(id)}/events${since ? `?since=${since}` : ''}`,
+  globalEventsURL: () => '/v1/events',
   send: (id: string, text: string) =>
     post<{ ok: boolean }>(`/v1/agents/${encodeURIComponent(id)}/send`, { text }),
   reports: (id: string) =>

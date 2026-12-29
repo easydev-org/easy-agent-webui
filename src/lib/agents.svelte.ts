@@ -20,6 +20,7 @@ export interface LiveTool {
   name: string
   input: string
   output?: string
+  progress?: string
 }
 
 export interface LiveState {
@@ -49,7 +50,10 @@ const STREAM_EVENTS = [
   'compacted',
   'turn-complete',
   'todo-updated',
+  'tool-progress',
 ]
+
+const GLOBAL_EVENTS = ['connected', 'webui-updated']
 
 class AgentStore {
   agents = $state<Agent[]>([])
@@ -62,6 +66,11 @@ class AgentStore {
   draft = $state('')
   live = $state<LiveState | null>(null)
   streaming = $state(false)
+  // Frontend build the page was loaded with (from /healthz) and the latest
+  // build announced by the server; a mismatch offers a reload.
+  pageBuild = $state('')
+  serverBuild = $state('')
+  updateAvailable = $state(false)
 
   current = $derived(this.agents.find((a) => a.ID === this.currentId) ?? null)
   lang = $derived<Lang>(((this.current?.Language || 'en').toLowerCase().startsWith('zh') ? 'zh' : 'en'))
@@ -76,6 +85,8 @@ class AgentStore {
   private esAgent = ''
   private lastSeq = 0
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
+  private ges: EventSource | null = null
+  private greconnect: ReturnType<typeof setTimeout> | null = null
 
   async refreshAgents() {
     try {
@@ -114,6 +125,7 @@ class AgentStore {
 
   start() {
     if (this.timer) return
+    this.connectGlobal()
     this.refreshAgents().then(() => {
       if (this.currentId) {
         this.connectStream(this.currentId)
@@ -131,6 +143,60 @@ class AgentStore {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
     this.disconnectStream()
+    if (this.greconnect) clearTimeout(this.greconnect)
+    if (this.ges) {
+      this.ges.close()
+      this.ges = null
+    }
+  }
+
+  // connectGlobal subscribes to GET /v1/events: the connected handshake
+  // (carrying the served webui build) and webui-updated notifications.
+  connectGlobal() {
+    if (this.ges) return
+    const es = new EventSource(api.globalEventsURL())
+    this.ges = es
+    for (const name of GLOBAL_EVENTS) {
+      es.addEventListener(name, (e) => {
+        try {
+          const f = JSON.parse((e as MessageEvent).data) as StreamFrame
+          this.onGlobalFrame(f)
+        } catch {
+          /* ignore */
+        }
+      })
+    }
+    es.onerror = () => {
+      if (this.ges === es) {
+        es.close()
+        this.ges = null
+        this.greconnect = setTimeout(() => this.connectGlobal(), 1500)
+      }
+    }
+  }
+
+  private onGlobalFrame(f: StreamFrame) {
+    const build = String(f.params?.build || '')
+    if (f.event === 'connected') {
+      this.serverBuild = build
+      if (!this.pageBuild) {
+        this.pageBuild = build
+      } else if (build && this.pageBuild !== build) {
+        this.updateAvailable = true
+      }
+      return
+    }
+    if (f.event === 'webui-updated') {
+      if (build) this.serverBuild = build
+      if (this.pageBuild && build && build !== this.pageBuild) {
+        this.updateAvailable = true
+      }
+    }
+  }
+
+  // reloadForUpdate reloads the page to pick up the new frontend build.
+  reloadForUpdate() {
+    location.reload()
   }
 
   private disconnectStream() {
@@ -218,6 +284,17 @@ class AgentStore {
         const out = (p.output as Record<string, unknown> | undefined)?.content
         this.live.tools = this.live.tools.map((t) =>
           t.callId === cid ? { ...t, output: typeof out === 'string' ? out : JSON.stringify(out ?? '') } : t,
+        )
+        break
+      }
+      case 'tool-progress': {
+        if (!this.live) break
+        const cid = String(p.toolCallId || p.call_id || '')
+        const msg = p.message != null ? String(p.message) : undefined
+        const pct = p.percent != null ? `${p.percent}%` : undefined
+        const text = [pct, msg].filter(Boolean).join(' · ') || JSON.stringify(p.metadata ?? {})
+        this.live.tools = this.live.tools.map((t) =>
+          t.callId === cid ? { ...t, progress: text } : t,
         )
         break
       }
