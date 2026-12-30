@@ -94,9 +94,6 @@
             {/if}
             {#each store.live.tools as tool (tool.callId)}
               <div class="muted mono">tool: {tool.name}</div>
-              {#if tool.progress && !tool.output}
-                <div class="muted mono">{tool.progress}</div>
-              {/if}
               {#if tool.output}
                 <div class="pre">{tool.output}</div>
               {/if}

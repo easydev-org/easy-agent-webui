@@ -20,7 +20,6 @@ export interface LiveTool {
   name: string
   input: string
   output?: string
-  progress?: string
 }
 
 export interface LiveState {
@@ -50,7 +49,6 @@ const STREAM_EVENTS = [
   'compacted',
   'turn-complete',
   'todo-updated',
-  'tool-progress',
 ]
 
 const GLOBAL_EVENTS = ['connected', 'webui-updated']
@@ -284,17 +282,6 @@ class AgentStore {
         const out = (p.output as Record<string, unknown> | undefined)?.content
         this.live.tools = this.live.tools.map((t) =>
           t.callId === cid ? { ...t, output: typeof out === 'string' ? out : JSON.stringify(out ?? '') } : t,
-        )
-        break
-      }
-      case 'tool-progress': {
-        if (!this.live) break
-        const cid = String(p.toolCallId || p.call_id || '')
-        const msg = p.message != null ? String(p.message) : undefined
-        const pct = p.percent != null ? `${p.percent}%` : undefined
-        const text = [pct, msg].filter(Boolean).join(' · ') || JSON.stringify(p.metadata ?? {})
-        this.live.tools = this.live.tools.map((t) =>
-          t.callId === cid ? { ...t, progress: text } : t,
         )
         break
       }
